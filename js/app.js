@@ -1,5 +1,7 @@
 // NextGen Jittipat — Digital Creative Hub & Showcase
 import * as api from "./backend.js";
+import { mascot, doodle, POSE_FOR_KIND } from "./mascot.js";
+import { initMotion, killMotion } from "./motion.js";
 
 /* ====== helpers ====== */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -15,6 +17,7 @@ const store = {
 const setPath = (o, p, v) => { const ks = p.split("."); const last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
 const dkey = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const isUrl = (s) => /^https?:\/\//i.test(s || "");
+const pad2 = (n) => String(n).padStart(2, "0");
 function ago(iso) {
   if (!iso) return "-";
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -25,6 +28,7 @@ function ago(iso) {
 }
 const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const DEFAULT_LOGO = "assets/logo.webp?v=2";
+const hash = (s) => { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
 /* ====== icons ====== */
 const ic = (p) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + p + "</svg>";
@@ -41,7 +45,7 @@ const I = {
   motion: ic('<circle cx="15" cy="12" r="5"/><path d="M3 8h5M2 12h6M3 16h5"/>'),
   palette: ic('<path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.8 1.8-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7" r="1.2"/>'),
   code: ic('<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>'),
-  spark: ic('<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/>'),
+  spark: ic('<path d="M12 3l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4z"/>'),
   image: ic('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>'),
   yt: ic('<rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9v6l5-3z" fill="currentColor"/>'),
   tt: ic('<path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.5 2.6 2.4 4.3 5 4.5"/>'),
@@ -58,6 +62,7 @@ const I = {
   down: ic('<path d="M6 9l6 6 6-6"/>'),
   left: ic('<path d="M15 5l-7 7 7 7"/>'),
   right: ic('<path d="M9 5l7 7-7 7"/>'),
+  arrow: ic('<path d="M5 12h14M13 6l6 6-6 6"/>'),
   dash: ic('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/>'),
   grid: ic('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
   folder: ic('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
@@ -67,8 +72,7 @@ const I = {
   upload: ic('<path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>'),
   copy: ic('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>'),
   save: ic('<path d="M5 3h11l5 5v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M7 3v6h9M7 21v-7h10v7"/>'),
-  eye: ic('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
-  zoom: ic('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M11 8v6M8 11h6"/>')
+  eye: ic('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')
 };
 const CAT_GLYPH = { video: I.film, motion: I.motion, graphic: I.palette, code: I.code, other: I.spark };
 const KIND = {
@@ -80,10 +84,16 @@ const KIND = {
   link: { label: "ลิงก์ภายนอก", badge: "LINK", icon: I.link }
 };
 const HUES = [195, 215, 235, 258, 282, 318, 345, 20, 42, 160, 140];
+const BUBBLES = ["กดดูเต็ม ๆ ได้เลย", "อันนี้มีเบื้องหลังด้วยนะ", "เลื่อนต่ออีกนิด", "ลองกดเล่นดู", "ชิ้นนี้ตั้งใจมาก", "ยังมีอีกเยอะ"];
 
 /* ====== default content (used until the admin saves their own) ====== */
 const DEFAULTS = {
-  settings: { name: "NextGen Jittipat", eyebrow: "Digital Creative Hub & Showcase", tagline: "รวมผลงานวิดีโอ หนังสั้น โมชันกราฟิก งานกราฟิก และโปรเจกต์ไอที ที่ตั้งใจสร้างขึ้นทุกชิ้น", footer: "Digital Creative Hub & Showcase", logo: "" },
+  settings: {
+    name: "NextGen Jittipat", eyebrow: "Digital Creative Hub & Showcase",
+    tagline: "รวมผลงานวิดีโอ หนังสั้น โมชันกราฟิก งานกราฟิก และโปรเจกต์ไอที ที่ตั้งใจสร้างขึ้นทุกชิ้น",
+    statement: "ทุกงานเริ่มจากเรื่องเล่า ตัดให้มีจังหวะ ขยับให้มีชีวิต แล้วต่อทุกอย่างให้เป็นจริงด้วยโค้ด",
+    outro: "มีไอเดียอยากทำด้วยกันไหม", footer: "Digital Creative Hub & Showcase", logo: ""
+  },
   about: {
     name: "Jittipat", role: "Video Editor · Motion Designer · IT Creator", avatar: "",
     bio: "สวัสดีครับ ผมชื่อ Jittipat ชอบเล่าเรื่องผ่านวิดีโอ โมชันกราฟิก และเทคโนโลยี\n\n(ข้อความนี้เป็นตัวอย่าง แก้ไขได้ที่ ระบบผู้ดูแล > เกี่ยวกับฉัน)",
@@ -105,15 +115,15 @@ const SITE = { settings: clone(DEFAULTS.settings), about: clone(DEFAULTS.about),
 const S = {
   route: "home", filter: "all", q: "", atab: store.get("ngj-atab", true) || "dash",
   loaded: false, loadErr: "", authReady: false, admin: false, uid: null, email: "",
-  edit: null, draft: null, saving: false, visits: null, visitsErr: "",
+  edit: null, draft: null, visits: null, visitsErr: "",
   newCat: { name: "", kind: "video", hue: 195 },
-  viewer: null, // { id, ctx: [ids], fromClick }
-  lb: null       // { list: [urls], i }
+  viewer: null, lb: null
 };
 
 const catById = (id) => SITE.categories.find((c) => c.id === id) || null;
 const catName = (id) => (catById(id) || {}).name || "ไม่ระบุหมวด";
 const catHue = (id) => { const c = catById(id); return c ? c.hue : 210; };
+const catKind = (id) => (catById(id) || {}).kind || "other";
 const countIn = (id) => SITE.works.filter((w) => w.cat === id).length;
 const workById = (id) => SITE.works.find((w) => w.id === id) || null;
 const nameParts = () => { const n = (SITE.settings.name || "NextGen Jittipat").trim().split(/\s+/); return [n[0], n.slice(1).join(" ")]; };
@@ -122,12 +132,10 @@ const logoUrl = () => SITE.settings.logo || DEFAULT_LOGO;
 const sortCats = () => SITE.categories.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
 /* ====== YouTube / TikTok ====== */
-function ytId(u) {
-  const m = String(u || "").match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/);
-  return m ? m[1] : "";
-}
+function ytId(u) { const m = String(u || "").match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([A-Za-z0-9_-]{11})/); return m ? m[1] : ""; }
 function ttId(u) { const m = String(u || "").match(/\/video\/(\d{8,})/); return m ? m[1] : ""; }
 function coverUrl(w) {
+  if (!w) return "";
   if (w.cover) return w.cover;
   if (w.kind === "image" && w.images && w.images[0]) return w.images[0];
   if (w.kind === "youtube" && ytId(w.url)) return "https://i.ytimg.com/vi/" + ytId(w.url) + "/hqdefault.jpg";
@@ -135,16 +143,12 @@ function coverUrl(w) {
 }
 
 /* ====== theme ====== */
-function effTheme() {
-  const t = document.documentElement.getAttribute("data-theme");
-  if (t) return t;
-  return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
+function effTheme() { const t = document.documentElement.getAttribute("data-theme"); if (t) return t; return window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; }
 function toggleTheme() {
   const next = effTheme() === "dark" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", next); store.set("ngj-theme", next);
-  const b = $('[data-a="theme"]'); if (b) b.innerHTML = next === "dark" ? I.sun : I.moon;
-  }
+  $$('[data-a="theme"]').forEach((b) => { b.innerHTML = next === "dark" ? I.sun : I.moon; });
+}
 
 /* ====== toasts, confirm, modal ====== */
 function toast(msg, kind) {
@@ -156,65 +160,167 @@ function confirmBox(msg, ok, fn) {
   openModal('<div class="mbox narrow"><div style="padding:24px;display:grid;gap:18px"><p style="font-size:17px">' + esc(msg) + '</p><div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn sm" data-a="close">ยกเลิก</button><button class="btn sm danger" id="cfm-ok">' + esc(ok) + "</button></div></div></div>");
   $("#cfm-ok").onclick = () => { closeModal(); fn(); };
 }
-function openModal(html) {
-  $("#modal-root").innerHTML = '<div class="modal" data-a="backdrop">' + html + "</div>";
-  document.body.style.overflow = "hidden";
-}
+function openModal(html) { $("#modal-root").innerHTML = '<div class="modal" data-a="backdrop">' + html + "</div>"; document.body.classList.add("modal-open"); }
 function closeModal() {
   const m = $("#modal-root");
   $$("video", m).forEach((v) => { try { v.pause(); } catch (e) {} });
-  m.innerHTML = ""; document.body.style.overflow = ""; S.edit = null; S.viewer = null;
+  m.innerHTML = ""; document.body.classList.remove("modal-open"); S.edit = null; S.viewer = null;
 }
 
 /* ====== shared pieces ====== */
-const imgTag = (src, alt, extra) => src ? '<img src="' + esc(src) + '" alt="' + esc(alt || "") + '" loading="lazy"' + (extra || "") + ">" : "";
-const genCover = (kind, hue, big) => '<div class="gen' + (big ? " big" : "") + '" style="--h:' + hue + '">' + (KIND[kind] ? KIND[kind].icon : I.spark) + "</div>";
+const imgTag = (src, alt, extra) => src ? '<img src="' + esc(src) + '" alt="' + esc(alt || "") + '" loading="lazy" decoding="async"' + (extra || "") + ">" : "";
+const genCover = (kind, hue, big) => '<span class="gen' + (big ? " big" : "") + '" style="--h:' + hue + '"><span class="gen-ico">' + (KIND[kind] ? KIND[kind].icon : I.spark) + "</span></span>";
 const coverFor = (w, big) => { const c = coverUrl(w); return c ? imgTag(c, w.title) : genCover(w.kind, catHue(w.cat), big); };
+const chars = (s, cls) => '<span class="split ' + (cls || "") + '" aria-label="' + esc(s) + '">' + Array.from(s).map((ch) => '<span class="ch" aria-hidden="true">' + (ch === " " ? "&nbsp;" : esc(ch)) + "</span>").join("") + "</span>";
+const words = (s) => String(s || "").split(/\s+/).filter(Boolean).map((w) => '<span class="wd">' + esc(w) + "</span>").join(" ");
 
 function navHtml() {
   const np = nameParts();
-  const links = [["home", "หน้าแรก"], ["works", "ผลงาน"], ["about", "เกี่ยวกับฉัน"]].map((l) => '<a href="#' + l[0] + '" class="' + (S.route === l[0] ? "on" : "") + '">' + l[1] + "</a>").join("");
-  return '<header class="nav wrap"><div class="nav-in glass">' +
-    '<a class="brand" href="#home">' + imgTag(logoUrl(), "") + "<b>" + esc(np[0].toUpperCase()) + " <span>" + esc(np[1].toUpperCase()) + "</span></b></a>" +
+  const links = [["home", "หน้าแรก", ""], ["works", "ผลงาน", SITE.works.length ? SITE.works.length : ""], ["about", "เกี่ยวกับฉัน", ""]]
+    .map((l) => '<a href="#' + l[0] + '" class="' + (S.route === l[0] ? "on" : "") + '">' + l[1] + (l[2] !== "" ? " <sup>" + l[2] + "</sup>" : "") + "</a>").join("");
+  return '<header class="nav" id="nav"><div class="nav-in">' +
+    '<a class="brand" href="#home" aria-label="' + esc(SITE.settings.name) + '">' + imgTag(logoUrl(), "") + '<span class="brand-t"><b>' + esc(np[0].toUpperCase()) + "</b><i>" + esc(np[1]) + "</i></span></a>" +
     '<nav class="navlinks" aria-label="เมนูหลัก">' + links + "</nav>" +
     '<div class="navtools"><button class="iconbtn" data-a="theme" aria-label="สลับโหมดสว่างหรือมืด">' + (effTheme() === "dark" ? I.sun : I.moon) + "</button>" +
-    '<a class="iconbtn" href="#admin" aria-label="ระบบผู้ดูแล" style="' + (S.route === "admin" ? "color:var(--accent);border-color:var(--accent)" : "") + '">' + I.lock + "</a></div>" +
+    '<a class="iconbtn" href="#admin" aria-label="ระบบผู้ดูแล">' + I.lock + "</a>" +
+    '<a class="btn hot nav-cta" href="#about">ติดต่อ</a></div>' +
     '</div></header><nav class="mnav" aria-label="เมนูหลัก">' + links + "</nav>";
 }
 
+/* ---------- work cards + pop-up stickers ---------- */
+function stickerHtml(w, i) {
+  // every second card gets a pop-up piece of art; the kind rotates so it never feels templated
+  if (i % 2 !== 1) return "";
+  const k = ((i - 1) / 2) % 5, side = (i % 4 === 1) ? "r" : "l";
+  const pose = POSE_FOR_KIND[catKind(w.cat)] || "point";
+  if (k === 0) return '<span class="sticker st-m st-' + side + '" aria-hidden="true">' + mascot(pose, { label: "" }) + '<span class="bubble">' + esc(BUBBLES[(hash(w.id) >>> 3) % BUBBLES.length]) + "</span></span>";
+  if (k === 1) return '<span class="sticker st-burst st-' + side + '" aria-hidden="true">' + doodle("burst", "#ffd23f") + "<b>" + esc((KIND[w.kind] || KIND.link).badge) + "</b></span>";
+  if (k === 2) return '<span class="sticker st-film st-' + side + '" aria-hidden="true">' + doodle("film", "#ffd23f") + "</span>";
+  if (k === 3) return '<span class="sticker st-star st-' + side + '" aria-hidden="true">' + doodle("star", "#37d3ff") + "</span>";
+  return '<span class="sticker st-m st-' + side + '" aria-hidden="true">' + mascot("celebrate", { label: "" }) + "</span>";
+}
 function cardHtml(w, i) {
   const k = KIND[w.kind] || KIND.link;
   const playable = w.kind === "video" || w.kind === "youtube" || w.kind === "tiktok";
-  return '<a class="card reveal" href="#work/' + esc(w.id) + '" data-a="open" data-id="' + esc(w.id) + '" style="--h:' + catHue(w.cat) + ";animation-delay:" + Math.min(i * 40, 240) + 'ms;text-decoration:none">' +
-    '<div class="thumb">' + coverFor(w) + '<span class="badge">' + esc(k.badge) + "</span>" + (playable ? '<span class="playdot">' + I.play + "</span>" : "") + "</div>" +
-    '<div class="cbody"><h3>' + esc(w.title) + '</h3><div class="cmeta"><i class="dot"></i><span>' + esc(catName(w.cat)) + "</span>" + (w.year ? '<span class="mono">' + esc(w.year) + "</span>" : "") + "</div></div></a>";
+  const tilt = [-1.6, 1.1, -0.6, 1.8, -1.2, 0.7][hash(w.id) % 6];
+  return '<a class="wcard" href="#work/' + esc(w.id) + '" data-a="open" data-id="' + esc(w.id) + '" data-kind="' + esc(catKind(w.cat)) + '" data-cat="' + esc(catName(w.cat)) + '" style="--h:' + catHue(w.cat) + ";--tilt:" + tilt + 'deg">' +
+    '<span class="wthumb">' + coverFor(w) + '<span class="wbadge mono">' + esc(k.badge) + "</span>" + (playable ? '<span class="wplay">' + I.play + "</span>" : "") + "</span>" +
+    '<span class="wmeta"><b>' + esc(w.title) + '</b><span class="mono">' + esc(catName(w.cat)) + (w.year ? " · " + esc(w.year) : "") + "</span></span>" +
+    stickerHtml(w, i) + "</a>";
+}
+function colCount() { const w = window.innerWidth; return w < 640 ? 1 : w < 1000 ? 2 : 3; }
+function masonry(list) {
+  const n = colCount();
+  const cols = Array.from({ length: n }, () => []);
+  list.forEach((w, i) => cols[i % n].push(cardHtml(w, i)));
+  return '<div class="masonry" style="--cols:' + n + '">' + cols.map((c, i) => '<div class="mcol" data-col="' + i + '">' + c.join("") + "</div>").join("") + "</div>";
 }
 function emptyHtml(msg) {
-  if (!S.loaded && !S.loadErr) return '<div class="empty glass"><b>กำลังโหลดผลงาน...</b><div class="loadingbar" style="width:200px"></div></div>';
-  if (S.loadErr) return '<div class="empty glass">' + I.grid + "<b>โหลดผลงานไม่สำเร็จ</b><span class=\"muted\">" + esc(S.loadErr) + "</span></div>";
-  return '<div class="empty glass">' + I.grid + "<b>" + esc(msg) + '</b><span class="muted">ผู้ดูแลเพิ่มผลงานได้จากเมนู ระบบผู้ดูแล &gt; ผลงาน</span></div>';
+  if (!S.loaded && !S.loadErr) return '<div class="empty"><b>กำลังโหลดผลงาน...</b><div class="loadingbar"></div></div>';
+  if (S.loadErr) return '<div class="empty">' + mascot("rest", { cls: "empty-m", label: "" }) + "<b>โหลดผลงานไม่สำเร็จ</b><span>" + esc(S.loadErr) + "</span></div>";
+  return '<div class="empty">' + mascot("point", { cls: "empty-m", label: "" }) + "<b>" + esc(msg) + "</b><span>ผู้ดูแลเพิ่มผลงานได้จากเมนู ระบบผู้ดูแล › ผลงาน</span></div>";
 }
 
-/* ====== pages ====== */
+/* ====== home ====== */
+let ringN = 0;
+function ringSvg(text, r, cls, size) {
+  // a circle of repeated text, stretched so it closes exactly once around
+  const id = "rp" + (++ringN);
+  const circ = 2 * Math.PI * r;
+  const unit = text + "   ✶   ";
+  const visible = Array.from(unit).filter((c) => !/[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]/.test(c)).length;
+  const reps = Math.max(1, Math.round(circ / (visible * size * 0.56)));
+  return '<svg class="ring ' + cls + '" viewBox="-500 -500 1000 1000" aria-hidden="true"><defs><path id="' + id + '" d="M ' + -r + ' 0 a ' + r + " " + r + " 0 1 1 " + 2 * r + " 0 a " + r + " " + r + " 0 1 1 " + -2 * r + ' 0"/></defs>' +
+    '<text font-size="' + size + '" data-circ="' + circ.toFixed(1) + '"><textPath href="#' + id + '">' + esc(unit.repeat(reps)) + "</textPath></text></svg>";
+}
 function homeHtml() {
   const np = nameParts(), works = sortedWorks();
   let feat = works.filter((w) => w.featured); if (!feat.length) feat = works; feat = feat.slice(0, 6);
-  const facts = '<span class="fact"><b>' + works.length + "</b> ผลงาน</span>" +
-    SITE.categories.slice(0, 3).map((c) => '<span class="fact"><i class="fdot" style="--h:' + c.hue + '"></i><b>' + countIn(c.id) + "</b> " + esc(c.name) + "</span>").join("");
-  return '<section class="hero reveal">' +
-      '<img class="hlogo" src="' + esc(logoUrl()) + '" alt="โลโก้ ' + esc(SITE.settings.name) + '" width="128" height="128">' +
-      '<div class="eyebrow">' + esc(SITE.settings.eyebrow) + "</div>" +
-      '<h1><span class="l1">' + esc(np[0].toUpperCase()) + '</span> <span class="l2">' + esc(np[1]) + "</span></h1>" +
-      '<p class="lead">' + esc(SITE.settings.tagline) + "</p>" +
-      '<div class="ctas"><a class="btn pri" href="#works">ดูผลงานทั้งหมด <span aria-hidden="true">→</span></a><a class="btn" href="#about">เกี่ยวกับฉัน</a></div>' +
-      '<div class="facts">' + facts + "</div>" +
+  const cats = SITE.categories;
+  const catWords = cats.map((c) => c.name);
+  const ticker = [(np[0] + " " + np[1]).toUpperCase()].concat(catWords).concat(["SHOWREEL", "ON AIR"]);
+  const tick = (cls) => '<div class="ticker ' + cls + '" aria-hidden="true"><div class="ticker-in">' + [0, 1].map(() => '<span class="tk">' + ticker.map((t) => '<span>' + esc(t) + '</span><i class="tk-s">✶</i>').join("") + "</span>").join("") + "</div></div>";
+  const reelLabels = (cats.length ? cats : DEFAULTS.categories).slice(0, 4);
+  const today = new Date();
+  const total = works.length;
+  const barcode = Array.from({ length: 52 }, (_, i) => '<i style="width:' + (hash(SITE.settings.name + i) % 4 + 1) + 'px"></i>').join("");
+  const latestCover = (cid) => coverUrl(sortedWorks().find((w) => w.cat === cid && coverUrl(w)));
+
+  return '<section class="hero">' +
+      '<div class="hero-copy">' +
+        '<div class="onair mono"><i class="rec"></i>ON AIR — ' + esc(SITE.settings.eyebrow) + "</div>" +
+        '<h1 class="hero-title"><span class="ht1">' + chars(np[0].toUpperCase()) + '</span><span class="ht2">' + chars(np[1] || "") + '<span class="ht-squig">' + doodle("squiggle", "#ff5134") + "</span></span></h1>" +
+        '<p class="lead">' + esc(SITE.settings.tagline) + "</p>" +
+        '<div class="ctas"><a class="btn ink" href="#works">ดูผลงานทั้งหมด ' + I.arrow + '</a><a class="btn" href="#about">เกี่ยวกับฉัน</a></div>' +
+      "</div>" +
+      '<div class="hero-stage">' +
+        '<div class="stage-disc"></div>' +
+        ringSvg((np[0] + " " + np[1] + "  ✶  " + SITE.settings.eyebrow).toUpperCase(), 440, "ring-hero", 44) +
+        '<div class="hero-m" data-follow>' + mascot("wave", { label: "Nexy มาสคอตของเว็บ กำลังโบกมือทักทาย" }) + "</div>" +
+        '<span class="bubble hero-bubble">สวัสดี! เลื่อนลงไปดูผลงานกัน</span>' +
+        '<span class="hd hd-1">' + doodle("star", "#ffd23f") + '</span><span class="hd hd-2">' + doodle("swirl", "#2e7dff") + '</span><span class="hd hd-3">' + doodle("star", "#ff5134") + "</span>" +
+      "</div>" +
+      '<a class="scrollcue mono" href="#reel" data-a="scrolldown"><span class="wheel"><i></i></span>เลื่อนลงเพื่อดูต่อ</a>' +
     "</section>" +
-    '<section class="section"><div class="sec-head"><div><div class="eyebrow">Featured</div><h2>ผลงานเด่น</h2></div><a class="link" href="#works">ดูทั้งหมด →</a></div>' +
-      (feat.length ? '<div class="grid">' + feat.map(cardHtml).join("") + "</div>" : emptyHtml("ยังไม่มีผลงาน")) + "</section>" +
-    '<section class="section"><div class="sec-head"><div><div class="eyebrow">Categories</div><h2>หมวดหมู่ผลงาน</h2></div></div>' +
-      '<div class="cattiles">' + SITE.categories.map((c) =>
-        '<button class="cattile" data-a="gocat" data-id="' + esc(c.id) + '" style="--h:' + c.hue + '"><span class="gl">' + (CAT_GLYPH[c.kind] || I.spark) + "</span><h3>" + esc(c.name) + '</h3><span class="cnt">' + countIn(c.id) + ' ผลงาน <span aria-hidden="true">→</span></span></button>').join("") + "</div></section>";
+    '<div class="tickers">' + tick("tk-a") + tick("tk-b") + "</div>" +
+
+    '<section class="reel inv" id="reel"><div class="reel-pin">' +
+      '<div class="reel-grid" aria-hidden="true"></div>' +
+      '<div class="rings">' +
+        ringSvg(SITE.settings.name.toUpperCase() + "   ✶   SHOWREEL " + today.getFullYear(), 470, "r1", 28) +
+        ringSvg(catWords.join("   ·   ").toUpperCase() || "VIDEO · MOTION · GRAPHIC · CODE", 385, "r2", 32) +
+        ringSvg("ตัดต่อ   ·   เล่าเรื่อง   ·   ขยับ   ·   ออกแบบ   ·   เขียนโค้ด", 300, "r3", 36) +
+        ringSvg("NEXTGEN ✶ JITTIPAT", 222, "r4", 30) +
+      "</div>" +
+      '<div class="reel-lens"><div class="reel-m">' + mascot("camera", { label: "Nexy ถือกล้อง" }) + "</div></div>" +
+      '<div class="reel-hud mono"><span class="hud-tl"><i class="rec"></i>REC <b class="tc">00:00:00:00</b></span><span class="hud-tr">1920 × 1080 · 24 FPS</span>' +
+      '<span class="hud-bl"><span class="reel-idx">REEL 01 / ' + pad2(reelLabels.length) + '</span><b class="reel-name display">' + esc(reelLabels[0] ? reelLabels[0].name : "") + "</b></span>" +
+      '<span class="hud-br">เลื่อนต่อเพื่อหมุนฟิล์ม ↓</span><span class="hud-corners"><i></i><i></i><i></i><i></i></span></div>' +
+      '<script type="application/json" class="reel-data">' + JSON.stringify(reelLabels.map((c) => c.name)).replace(/</g, "\\u003c") + "</script>" +
+    "</div></section>" +
+
+    '<section class="featured"><div class="wrap">' +
+      '<div class="sec-head"><div><span class="mono kicker">( 01 ) FEATURED</span><h2 class="display sec-title">ผลงาน<em>เด่น</em></h2></div>' +
+      '<a class="link-arrow" href="#works">ดูทั้งหมด' + (total ? " <sup>" + total + "</sup>" : "") + " " + I.arrow + "</a></div>" +
+      (feat.length ? masonry(feat) : emptyHtml("ยังไม่มีผลงาน")) +
+    "</div></section>" +
+
+    '<section class="statement inv"><div class="wrap">' +
+      '<span class="mono kicker">( 02 ) WHAT I DO</span>' +
+      '<p class="st-text display">' + words(SITE.settings.statement || DEFAULTS.settings.statement) + "</p>" +
+    '</div><div class="peek" aria-hidden="true">' + mascot("rest", { label: "" }) + "</div></section>" +
+
+    '<section class="callsheet"><div class="wrap cs-grid">' +
+      '<div class="cs-side"><span class="mono kicker">( 03 ) CATEGORIES</span><h2 class="display sec-title">Call<br><em>Sheet</em></h2>' +
+        '<p class="muted">หมวดหมู่ผลงานทั้งหมด กดที่บรรทัดเพื่อดูผลงานในหมวดนั้น</p>' +
+        '<div class="cs-m">' + mascot("clapper", { label: "Nexy ถือสเลท" }) + "</div></div>" +
+      '<div class="ticket"><div class="ticket-in">' +
+        '<div class="tk-head mono"><span>' + esc(SITE.settings.name.toUpperCase()) + '</span><span>CALL SHEET</span></div>' +
+        '<div class="tk-sub mono"><span>DATE ' + pad2(today.getDate()) + "." + pad2(today.getMonth() + 1) + "." + today.getFullYear() + "</span><span>TOTAL " + pad2(total) + " WORKS</span></div>" +
+        '<ol class="tk-rows">' + cats.map((c, i) =>
+          '<li><button class="tk-row" data-a="gocat" data-id="' + esc(c.id) + '" data-prev="' + esc(latestCover(c.id)) + '" style="--h:' + c.hue + '">' +
+            '<span class="mono tk-n">' + pad2(i + 1) + '</span><span class="tk-name">' + esc(c.name) + '</span><span class="tk-dots"></span><span class="mono tk-cnt">' + pad2(countIn(c.id)) + " ชิ้น</span>" + I.arrow + "</button></li>").join("") + "</ol>" +
+        '<div class="tk-total mono"><span>รวมทั้งหมด</span><span>' + pad2(total) + " ชิ้น</span></div>" +
+        '<div class="barcode" aria-hidden="true">' + barcode + "</div>" +
+        '<div class="tk-foot mono">ขอบคุณที่แวะมาดู — SEE YOU ON SET</div>' +
+      "</div></div>" +
+    "</div></section>" + outroHtml();
 }
+function outroHtml() {
+  const contacts = (SITE.about.contacts || []).filter((c) => c.value);
+  return '<section class="outro"><div class="wrap">' +
+    '<span class="mono kicker">LET\'S MAKE SOMETHING</span>' +
+    '<h2 class="outro-title display">' + words(SITE.settings.outro || DEFAULTS.settings.outro) + "</h2>" +
+    '<div class="outro-row">' +
+      (contacts.length ? '<div class="outro-links">' + contacts.map((c) => isUrl(c.value)
+        ? '<a class="btn paper" href="' + esc(c.value) + '" target="_blank" rel="noopener">' + esc(c.label) + " " + I.ext + "</a>"
+        : '<button class="btn paper" data-a="copy" data-v="' + esc(c.value) + '">' + esc(c.label) + ": " + esc(c.value) + " " + I.copy + "</button>").join("") + "</div>"
+        : '<div class="outro-links"><a class="btn paper" href="#about">ดูช่องทางติดต่อ ' + I.arrow + "</a></div>") +
+      '<div class="outro-m">' + mascot("celebrate", { label: "Nexy ดีใจ" }) + "</div>" +
+    "</div></div>" + '<div class="ticker tk-c" aria-hidden="true"><div class="ticker-in">' + [0, 1].map(() => '<span class="tk">' + ["THANK YOU", "ขอบคุณที่แวะมา", "SEE YOU ON SET", esc(SITE.settings.name.toUpperCase())].map((t) => "<span>" + t + '</span><i class="tk-s">✶</i>').join("") + "</span>").join("") + "</div></div></section>";
+}
+
+/* ====== works page ====== */
 function filteredWorks() {
   const q = S.q.trim().toLowerCase();
   return sortedWorks().filter((w) => {
@@ -223,37 +329,48 @@ function filteredWorks() {
     return (w.title + " " + (w.desc || "") + " " + (w.tags || []).join(" ") + " " + catName(w.cat)).toLowerCase().includes(q);
   });
 }
-function gridHtml() { const ws = filteredWorks(); return ws.length ? '<div class="grid">' + ws.map(cardHtml).join("") + "</div>" : emptyHtml(S.q ? "ไม่พบผลงานที่ตรงกับคำค้น" : "ยังไม่มีผลงานในหมวดนี้"); }
+function gridHtml() { const ws = filteredWorks(); return ws.length ? masonry(ws) : emptyHtml(S.q ? "ไม่พบผลงานที่ตรงกับคำค้น" : "ยังไม่มีผลงานในหมวดนี้"); }
 function worksHtml() {
-  const chips = '<button class="chip ' + (S.filter === "all" ? "on" : "") + '" data-a="filter" data-id="all">ทั้งหมด <span class="n">' + SITE.works.length + "</span></button>" +
-    SITE.categories.map((c) => '<button class="chip ' + (S.filter === c.id ? "on" : "") + '" data-a="filter" data-id="' + esc(c.id) + '">' + esc(c.name) + ' <span class="n">' + countIn(c.id) + "</span></button>").join("");
-  return '<section style="padding-top:28px"><div class="sec-head"><div><div class="eyebrow">Showcase</div><h2>ผลงานทั้งหมด</h2></div></div>' +
-    '<div class="toolbar"><div class="chips">' + chips + '</div><label class="search glass">' + I.search + '<input id="q" type="search" placeholder="ค้นหาผลงาน แท็ก" value="' + esc(S.q) + '" aria-label="ค้นหาผลงาน"></label></div>' +
-    '<div id="gridbox">' + gridHtml() + "</div></section>";
+  const chips = '<button class="chip ' + (S.filter === "all" ? "on" : "") + '" data-a="filter" data-id="all">ทั้งหมด <sup>' + SITE.works.length + "</sup></button>" +
+    SITE.categories.map((c) => '<button class="chip ' + (S.filter === c.id ? "on" : "") + '" data-a="filter" data-id="' + esc(c.id) + '" style="--h:' + c.hue + '"><i class="cdot"></i>' + esc(c.name) + " <sup>" + countIn(c.id) + "</sup></button>").join("");
+  return '<section class="page-head"><div class="wrap">' +
+      '<span class="mono kicker">INDEX / SHOWCASE</span>' +
+      '<h1 class="page-title display">' + chars("ผลงาน") + "<sup>" + SITE.works.length + "</sup></h1>" +
+      '<span class="ph-doodle" aria-hidden="true">' + doodle("arrow") + "</span>" +
+      '<div class="toolbar"><div class="chips">' + chips + '</div><label class="search">' + I.search + '<input id="q" type="search" placeholder="ค้นหาผลงาน แท็ก" value="' + esc(S.q) + '" aria-label="ค้นหาผลงาน"></label></div>' +
+    "</div></section>" +
+    '<section class="works-body"><div class="wrap"><div id="gridbox">' + gridHtml() + "</div></div></section>" + outroHtml();
 }
+
+/* ====== about page ====== */
 function aboutHtml() {
   const a = SITE.about;
   const contacts = (a.contacts || []).filter((c) => c.value).map((c) =>
-    '<div class="contact"><span class="k">' + esc(c.label) + '</span><span class="v">' + (isUrl(c.value) ? '<a href="' + esc(c.value) + '" target="_blank" rel="noopener">' + esc(c.value.replace(/^https?:\/\//, "")) + "</a>" : esc(c.value)) + '</span><button data-a="copy" data-v="' + esc(c.value) + '" aria-label="คัดลอก">' + I.copy + "</button></div>").join("");
-  const skills = (a.skills || []).filter((s) => s.name).map((s) => { const lv = Math.max(0, Math.min(100, +s.level || 0)); return '<div class="skill"><span>' + esc(s.name) + '</span><span class="mono muted">' + lv + '%</span><div class="bar"><i style="width:' + lv + '%"></i></div></div>'; }).join("");
-  const tl = (a.timeline || []).filter((t) => t.title).map((t) => '<div class="tl"><span class="y">' + esc(t.year) + "</span><b>" + esc(t.title) + "</b>" + (t.detail ? "<p>" + esc(t.detail) + "</p>" : "") + "</div>").join("");
-  const tools = (a.tools || []).filter(Boolean).map((t) => '<span class="chip">' + esc(t) + "</span>").join("");
-  return '<section class="about">' +
-    '<aside class="profile glass reveal"><div class="avatar">' + imgTag(a.avatar || logoUrl(), a.name) + "</div><h1>" + esc(a.name) + '</h1><div class="role">' + esc(a.role) + "</div>" +
-      (contacts ? '<div class="contacts">' + contacts + "</div>" : "") + "</aside>" +
-    '<div><div class="apanel glass reveal"><h2>เรื่องราวของฉัน</h2><p class="bio">' + esc(a.bio) + "</p></div>" +
-      (skills ? '<div class="apanel glass reveal"><h2>ทักษะ</h2><div class="skills">' + skills + "</div></div>" : "") +
-      (tools ? '<div class="apanel glass reveal"><h2>เครื่องมือที่ใช้</h2><div class="chips">' + tools + "</div></div>" : "") +
-      (tl ? '<div class="apanel glass reveal"><h2>เส้นทาง</h2><div class="timeline">' + tl + "</div></div>" : "") +
-    "</div></section>";
+    '<li class="contact"><span class="mono k">' + esc(c.label) + '</span><span class="v">' + (isUrl(c.value) ? '<a href="' + esc(c.value) + '" target="_blank" rel="noopener">' + esc(c.value.replace(/^https?:\/\//, "")) + "</a>" : esc(c.value)) + '</span><button data-a="copy" data-v="' + esc(c.value) + '" aria-label="คัดลอก">' + I.copy + "</button></li>").join("");
+  const skills = (a.skills || []).filter((s) => s.name).map((s) => { const lv = Math.max(0, Math.min(100, +s.level || 0));
+    return '<div class="skill"><span class="sk-name">' + esc(s.name) + '</span><span class="mono sk-lv">' + lv + '%</span><svg class="sk-bar" viewBox="0 0 400 18" preserveAspectRatio="none" aria-hidden="true"><path class="sk-track" d="M4 9 C60 4 120 14 200 8 S330 12 396 9"/><path class="sk-fill" pathLength="100" style="--lv:' + lv + '" d="M4 9 C60 4 120 14 200 8 S330 12 396 9"/></svg></div>'; }).join("");
+  const tl = (a.timeline || []).filter((t) => t.title).map((t, i) => '<li class="frame"><span class="mono fr-n">FRAME ' + pad2(i + 1) + '</span><span class="fr-y display">' + esc(t.year) + "</span><b>" + esc(t.title) + "</b>" + (t.detail ? "<p>" + esc(t.detail) + "</p>" : "") + "</li>").join("");
+  const tools = (a.tools || []).filter(Boolean).map((t) => '<span class="tool" style="--r:' + ((hash(t) % 9) - 4) + 'deg">' + esc(t) + "</span>").join("");
+  const portrait = a.avatar ? imgTag(a.avatar, a.name) : '<span class="pol-m">' + mascot("wave", { label: "Nexy" }) + "</span>";
+  return '<section class="about-hero"><div class="wrap ah-grid">' +
+      '<div class="ah-copy"><span class="mono kicker">PROFILE / เกี่ยวกับฉัน</span>' +
+        '<h1 class="ah-name display">' + chars(a.name || "") + "</h1>" +
+        '<p class="ah-role mono">' + esc(a.role) + "</p>" +
+        '<p class="bio">' + esc(a.bio) + "</p></div>" +
+      '<figure class="polaroid"><span class="tape"></span><span class="pol-img">' + portrait + '</span><figcaption class="hand">' + esc(a.name || "") + " — " + new Date().getFullYear() + "</figcaption></figure>" +
+    "</div></section>" +
+    (skills ? '<section class="about-sec"><div class="wrap"><span class="mono kicker">( 01 ) SKILLS</span><h2 class="display sec-title">ทักษะ</h2><div class="skills">' + skills + "</div></div></section>" : "") +
+    (tools ? '<section class="about-sec inv"><div class="wrap tools-grid"><div><span class="mono kicker">( 02 ) TOOLKIT</span><h2 class="display sec-title">เครื่องมือที่ใช้</h2><div class="tools">' + tools + '</div></div><div class="tools-m">' + mascot("laptop", { label: "" }) + "</div></div></section>" : "") +
+    (tl ? '<section class="about-sec"><div class="wrap"><span class="mono kicker">( 03 ) TIMELINE</span><h2 class="display sec-title">เส้นทาง</h2></div><div class="filmstrip-wrap"><ol class="filmstrip">' + tl + "</ol></div></section>" : "") +
+    (contacts ? '<section class="about-sec"><div class="wrap"><span class="mono kicker">( 04 ) CONTACT</span><h2 class="display sec-title">ติดต่อ</h2><ul class="contacts">' + contacts + "</ul></div></section>" : "") +
+    outroHtml();
 }
 function footerHtml() {
-  return '<footer class="wrap"><span>© ' + new Date().getFullYear() + " " + esc(SITE.settings.name) + (SITE.settings.footer ? " · " + esc(SITE.settings.footer) : "") + '</span><a href="#admin" style="color:var(--faint);text-decoration:none;display:inline-flex;gap:6px;align-items:center;font-size:14px">' + I.lock + "ระบบผู้ดูแล</a></footer>";
+  return '<footer class="foot"><div class="wrap foot-in"><span>© ' + new Date().getFullYear() + " " + esc(SITE.settings.name) + (SITE.settings.footer ? " · " + esc(SITE.settings.footer) : "") + '</span><a href="#admin">' + I.lock + " ระบบผู้ดูแล</a></div></footer>";
 }
 function setupHtml() {
-  return '<section class="setup glass reveal"><div class="eyebrow">Setup</div><h1 style="font-size:28px;margin-top:8px">ยังไม่ได้เชื่อมต่อ Firebase</h1>' +
-    '<p class="muted" style="margin-top:10px">เว็บพร้อมแล้ว เหลือแค่ใส่ค่าการเชื่อมต่อในไฟล์ <code>js/config.js</code> ตามขั้นตอนใน <code>README.md</code></p>' +
-    "<ol><li>สร้างโปรเจกต์ Firebase แล้วเปิด Authentication (Email/Password และ Anonymous)</li><li>สร้าง Cloud Firestore แล้ววางกฎจากไฟล์ <code>firestore.rules</code></li><li>สร้างบัญชีผู้ดูแล <code>jittipat_admin@nextgen-jittipat.web</code></li><li>สร้าง Upload preset แบบ Unsigned ใน Cloudinary</li><li>ใส่ค่าทั้งหมดใน <code>js/config.js</code> แล้วอัปโหลดขึ้น GitHub</li></ol></section>";
+  return '<section class="setup wrap"><span class="mono kicker">SETUP</span><h1 class="display">ยังไม่ได้เชื่อมต่อ Firebase</h1>' +
+    '<p class="muted" style="margin-top:10px">เว็บพร้อมแล้ว เหลือแค่ใส่ค่าการเชื่อมต่อในไฟล์ <code>js/config.js</code> ตามขั้นตอนใน <code>README.md</code></p></section>';
 }
 
 /* ====== work viewer (deep link, prev/next, lightbox) ====== */
@@ -287,19 +404,19 @@ function viewerHtml(w) {
   else if (w.kind === "youtube" && ytId(w.url)) media = '<div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/' + ytId(w.url) + '?rel=0" title="' + esc(w.title) + '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
   else if (w.kind === "tiktok" && ttId(w.url)) media = '<div class="embed v"><iframe src="https://www.tiktok.com/embed/v2/' + ttId(w.url) + '" title="' + esc(w.title) + '" allow="encrypted-media; fullscreen" allowfullscreen loading="lazy"></iframe></div>';
   else if (w.kind === "image" && (w.images || []).length) media = '<div class="gallery">' + w.images.map((u, i) => imgTag(u, w.title + " ภาพที่ " + (i + 1), ' data-a="zoom" data-i="' + i + '"')).join("") + "</div>";
-  else if (w.url && isUrl(w.url)) media = '<div class="extcard">' + coverFor(w, true) + '<div class="over"><a class="btn pri" href="' + esc(w.url) + '" target="_blank" rel="noopener">' + I.ext + "เปิดลิงก์ผลงาน</a></div></div>";
+  else if (w.url && isUrl(w.url)) media = '<div class="extcard">' + coverFor(w, true) + '<div class="over"><a class="btn hot" href="' + esc(w.url) + '" target="_blank" rel="noopener">' + I.ext + "เปิดลิงก์ผลงาน</a></div></div>";
   else if (coverUrl(w)) media = '<div class="gallery">' + imgTag(coverUrl(w), w.title, ' data-a="zoom" data-i="0"') + "</div>";
   else if (w.kind !== "code") media = '<div class="extcard">' + genCover(w.kind, hue, true) + "</div>";
-  const code = w.code && w.code.text ? '<div style="margin-top:20px"><div class="codehead"><span>' + esc(w.code.lang || "code") + '</span><button class="btn sm" data-a="copycode">' + I.copy + 'คัดลอกโค้ด</button></div><pre class="code" id="codeblock">' + w.code.text.split("\n").map((l) => '<span class="ln">' + (esc(l) || " ") + "</span>").join("") + "</pre></div>" : "";
+  const code = w.code && w.code.text ? '<div style="margin-top:20px"><div class="codehead mono"><span>' + esc(w.code.lang || "code") + '</span><button class="btn sm" data-a="copycode">' + I.copy + 'คัดลอกโค้ด</button></div><pre class="code" id="codeblock">' + w.code.text.split("\n").map((l) => '<span class="ln">' + (esc(l) || " ") + "</span>").join("") + "</pre></div>" : "";
   const tags = (w.tags || []).length ? '<div><dt>แท็ก</dt><dd class="chips" style="gap:6px;margin-top:6px">' + w.tags.map((t) => '<span class="tag">#' + esc(t) + "</span>").join("") + "</dd></div>" : "";
   const ctx = S.viewer.ctx, pos = ctx.indexOf(w.id);
-  return '<div class="mbox" role="dialog" aria-modal="true" aria-label="' + esc(w.title) + '">' +
-    '<div class="mhead"><span class="eyebrow">' + esc((KIND[w.kind] || KIND.link).badge) + (ctx.length > 1 ? ' <span class="mcount">· ' + (pos + 1) + "/" + ctx.length + "</span>" : "") + '</span><div class="mtools"><button class="btn sm" data-a="sharelink">' + I.link + 'คัดลอกลิงก์</button><button class="iconbtn" data-a="closeviewer" aria-label="ปิด">' + I.x + "</button></div></div>" +
+  return '<div class="mbox viewer" role="dialog" aria-modal="true" aria-label="' + esc(w.title) + '">' +
+    '<div class="mhead"><span class="mono vk"><i class="rec"></i>' + esc((KIND[w.kind] || KIND.link).badge) + (ctx.length > 1 ? ' <span class="mcount">' + pad2(pos + 1) + " / " + pad2(ctx.length) + "</span>" : "") + '</span><div class="mtools"><button class="btn sm" data-a="sharelink">' + I.link + 'คัดลอกลิงก์</button><button class="iconbtn" data-a="closeviewer" aria-label="ปิด">' + I.x + "</button></div></div>" +
     (media ? '<div class="mmedia">' + media + "</div>" : "") +
-    '<div class="mcontent"><div><h2>' + esc(w.title) + "</h2>" + (w.desc ? '<p class="desc">' + esc(w.desc) + "</p>" : "") + code + "</div>" +
-    '<div class="side"><dl><div><dt>หมวดหมู่</dt><dd><span style="color:hsl(' + hue + ' 85% 55%)">●</span> ' + esc(catName(w.cat)) + "</dd></div>" +
+    '<div class="mcontent"><div><h2 class="display">' + esc(w.title) + "</h2>" + (w.desc ? '<p class="desc">' + esc(w.desc) + "</p>" : "") + code + "</div>" +
+    '<div class="side"><dl><div><dt>หมวดหมู่</dt><dd><span style="color:hsl(' + hue + ' 70% 55%)">●</span> ' + esc(catName(w.cat)) + "</dd></div>" +
       (w.year ? '<div><dt>ปี</dt><dd class="mono">' + esc(w.year) + "</dd></div>" : "") + tags +
-      (w.link ? '<div><a class="btn sm pri" href="' + esc(w.link) + '" target="_blank" rel="noopener">' + I.ext + "เปิดโปรเจกต์</a></div>" : "") +
+      (w.link ? '<div><a class="btn sm hot" href="' + esc(w.link) + '" target="_blank" rel="noopener">' + I.ext + "เปิดโปรเจกต์</a></div>" : "") +
       ((w.kind === "youtube" || w.kind === "tiktok") && w.url ? '<div><a class="btn sm" href="' + esc(w.url) + '" target="_blank" rel="noopener">' + I.ext + "ดูบน " + (w.kind === "youtube" ? "YouTube" : "TikTok") + "</a></div>" : "") +
     "</dl></div></div></div>" +
     (ctx.length > 1 ? '<button class="mnavbtn prev" data-a="prevwork" aria-label="ผลงานก่อนหน้า">' + I.left + '</button><button class="mnavbtn next" data-a="nextwork" aria-label="ผลงานถัดไป">' + I.right + "</button>" : "");
@@ -338,7 +455,6 @@ async function copyLink(url, msg) {
   try { await navigator.clipboard.writeText(url); toast(msg || "คัดลอกลิงก์แล้ว ส่งให้คนอื่นเปิดผลงานนี้ได้เลย", "good"); }
   catch (e) { toast(url); }
 }
-
 function openLightbox(list, i) {
   S.lb = { list, i };
   let el = $("#lightbox");
@@ -349,7 +465,7 @@ function renderLightbox() {
   const el = $("#lightbox"), lb = S.lb; if (!el || !lb) return;
   el.classList.remove("zoomed");
   el.innerHTML = '<img class="lbimg" src="' + esc(lb.list[lb.i]) + '" alt="ภาพขยาย">' +
-    '<div class="lbbar"><span>' + (lb.i + 1) + " / " + lb.list.length + '</span><button data-lb="close" aria-label="ปิดภาพขยาย">' + I.x + "</button></div>" +
+    '<div class="lbbar mono"><span>' + pad2(lb.i + 1) + " / " + pad2(lb.list.length) + '</span><button data-lb="close" aria-label="ปิดภาพขยาย">' + I.x + "</button></div>" +
     (lb.list.length > 1 ? '<button class="lbarrow prev" data-lb="prev" aria-label="ภาพก่อนหน้า">' + I.left + '</button><button class="lbarrow next" data-lb="next" aria-label="ภาพถัดไป">' + I.right + "</button>" : "") +
     '<div class="lbhint">คลิกภาพเพื่อซูม · ลากเมาส์เพื่อดูรายละเอียด · Esc เพื่อปิด</div>';
   const im = $(".lbimg", el);
@@ -371,28 +487,27 @@ function closeLightbox() { const el = $("#lightbox"); if (el) el.remove(); S.lb 
 
 /* ====== admin ====== */
 function loginHtml() {
-  return '<section class="login glass reveal"><img class="lg" src="' + esc(logoUrl()) + '" alt="">' +
-    '<h1>ระบบผู้ดูแล</h1><p class="muted" style="margin:6px 0 22px">เข้าสู่ระบบเพื่อจัดการผลงานและหน้าเว็บ</p>' +
+  return '<section class="login"><div class="login-m">' + mascot("point", { label: "" }) + '</div><span class="mono kicker">BACKSTAGE</span>' +
+    '<h1 class="display">ระบบผู้ดูแล</h1><p class="muted" style="margin:6px 0 22px">เข้าสู่ระบบเพื่อจัดการผลงานและหน้าเว็บ</p>' +
     '<form class="form" id="loginf"><div class="field"><label for="lu">ชื่อผู้ใช้</label><input class="inp" id="lu" autocomplete="username" required></div>' +
     '<div class="field"><label for="lp">รหัสผ่าน</label><input class="inp" id="lp" type="password" autocomplete="current-password" required></div>' +
-    '<p class="err" id="lerr"></p><button class="btn pri" id="lbtn" style="justify-content:center">' + I.lock + "เข้าสู่ระบบ</button></form></section>";
+    '<p class="err" id="lerr"></p><button class="btn ink" id="lbtn">' + I.lock + "เข้าสู่ระบบ</button></form></section>";
 }
 function adminHtml() {
-  if (!S.authReady) return '<section class="login glass"><h1>ระบบผู้ดูแล</h1><div class="loadingbar"></div></section>';
+  if (!S.authReady) return '<section class="login"><h1 class="display">ระบบผู้ดูแล</h1><div class="loadingbar"></div></section>';
   if (!S.admin) return loginHtml();
   const tabs = [["dash", "แดชบอร์ด", I.dash], ["works", "ผลงาน", I.grid], ["cats", "หมวดหมู่", I.folder], ["about", "เกี่ยวกับฉัน", I.user], ["settings", "ตั้งค่าเว็บ", I.gear]];
-  return '<section class="admin"><nav class="aside glass" aria-label="เมนูผู้ดูแล">' + tabs.map((t) =>
+  return '<section class="admin wrap"><nav class="aside panel" aria-label="เมนูผู้ดูแล">' + tabs.map((t) =>
       '<button class="' + (S.atab === t[0] ? "on" : "") + '" data-a="atab" data-id="' + t[0] + '">' + t[2] + t[1] + "</button>").join("") +
     '<hr><button data-a="logout">' + I.out + "ออกจากระบบ</button></nav>" +
-    '<div><div class="abar glass"><span class="status"><i></i>เชื่อมต่อ Firebase แล้ว · การแก้ไขขึ้นเว็บทันทีที่บันทึก</span><a class="btn sm" href="#home">' + I.eye + "ดูหน้าเว็บ</a></div>" +
+    '<div class="amain-wrap"><div class="abar panel"><span class="status"><i></i>เชื่อมต่อ Firebase แล้ว · การแก้ไขขึ้นเว็บทันทีที่บันทึก</span><a class="btn sm" href="#home">' + I.eye + "ดูหน้าเว็บ</a></div>" +
     '<div id="amain">' + adminTab() + "</div></div></section>";
 }
 function adminTab() { return ({ dash: dashHtml, works: aWorksHtml, cats: aCatsHtml, about: aAboutHtml, settings: aSettingsHtml }[S.atab] || dashHtml)(); }
 function rerenderTab() { const m = $("#amain"); if (m) m.innerHTML = adminTab(); }
 
-/* dashboard */
 function dashHtml() {
-  const head = '<div class="panel glass"><h2>แดชบอร์ดผู้เข้าชม</h2><p class="muted" style="margin-top:10px">';
+  const head = '<div class="panel"><h2>แดชบอร์ดผู้เข้าชม</h2><p class="muted" style="margin-top:10px">';
   if (S.visitsErr) return head + esc(S.visitsErr) + "</p></div>";
   if (!S.visits) return head + 'กำลังโหลดข้อมูลผู้เข้าชม...</p><div class="loadingbar"></div></div>';
   const docs = S.visits, today = dkey(new Date()); let tot = 0, td = 0, wk = 0; const pages = {}, works = {}, days = {};
@@ -404,17 +519,17 @@ function dashHtml() {
     Object.entries(d.works || {}).forEach(([k, n]) => { works[k] = (works[k] || 0) + n; });
   });
   const totalWorkViews = Object.values(works).reduce((a, n) => a + n, 0);
-  const kp = (l, v, s) => '<div class="kpi glass"><span>' + l + "</span><b>" + v.toLocaleString("th-TH") + "</b>" + (s ? "<small>" + s + "</small>" : "") + "</div>";
+  const kp = (l, v, s) => '<div class="kpi panel"><span>' + l + "</span><b>" + v.toLocaleString("th-TH") + "</b>" + (s ? "<small>" + s + "</small>" : "") + "</div>";
   let html = '<div class="kpis">' + kp("ผู้เข้าชม (คน)", docs.length, "นับไม่ซ้ำอุปกรณ์") + kp("การเข้าชมทั้งหมด", tot, "ครั้ง") + kp("วันนี้", td, "ครั้ง") + kp("7 วันล่าสุด", wk, "ครั้ง") + kp("เปิดดูผลงาน", totalWorkViews, "ครั้ง") + "</div>";
-  html += '<div class="panel glass"><div class="ph"><h2>การเข้าชม 14 วันล่าสุด</h2><span class="tag">ครั้ง/วัน</span></div><div class="chartwrap">' + lineChart(days) + "</div></div>";
+  html += '<div class="panel"><div class="ph"><h2>การเข้าชม 14 วันล่าสุด</h2><span class="tag">ครั้ง/วัน</span></div><div class="chartwrap">' + lineChart(days) + "</div></div>";
   const pl = { home: "หน้าแรก", works: "ผลงาน", about: "เกี่ยวกับฉัน" };
   const pmax = Math.max(1, ...Object.keys(pl).map((k) => pages[k] || 0));
   const pagesH = Object.keys(pl).map((k) => { const n = pages[k] || 0; return '<div class="hbar"><span class="lbl">' + pl[k] + '</span><span class="mono">' + n + '</span><div class="t"><i style="width:' + (n / pmax * 100) + '%"></i></div></div>'; }).join("");
   const top = Object.entries(works).sort((a, b) => b[1] - a[1]).slice(0, 6), wmax = top.length ? top[0][1] : 1;
   const topH = top.length ? top.map(([id, n]) => { const w = workById(id); return '<div class="hbar"><span class="lbl">' + esc(w ? w.title : "ผลงานที่ลบแล้ว") + '</span><span class="mono">' + n + '</span><div class="t"><i style="width:' + (n / wmax * 100) + '%"></i></div></div>'; }).join("") : '<p class="muted">ยังไม่มีใครเปิดดูผลงาน</p>';
-  html += '<div class="dash2"><div class="panel glass"><div class="ph"><h2>หน้าที่ถูกเข้าชม</h2></div><div class="hbars">' + pagesH + '</div></div><div class="panel glass"><div class="ph"><h2>ผลงานยอดนิยม</h2></div><div class="hbars">' + topH + "</div></div></div>";
+  html += '<div class="dash2"><div class="panel"><div class="ph"><h2>หน้าที่ถูกเข้าชม</h2></div><div class="hbars">' + pagesH + '</div></div><div class="panel"><div class="ph"><h2>ผลงานยอดนิยม</h2></div><div class="hbars">' + topH + "</div></div></div>";
   const recent = docs.slice().sort((a, b) => ((b.last || "") > (a.last || "") ? 1 : -1)).slice(0, 8);
-  html += '<div class="panel glass" style="margin-top:16px"><div class="ph"><h2>ผู้เข้าชมล่าสุด</h2></div>' + (recent.length ? '<div class="hbars">' + recent.map((d, i) =>
+  html += '<div class="panel"><div class="ph"><h2>ผู้เข้าชมล่าสุด</h2></div>' + (recent.length ? '<div class="hbars">' + recent.map((d, i) =>
     '<div class="hbar"><span class="lbl">ผู้เข้าชมรายที่ ' + (i + 1) + " · เข้าชม " + (d.visits || 0) + " ครั้ง · เปิดผลงาน " + Object.values(d.works || {}).reduce((a, n) => a + n, 0) + ' ครั้ง</span><span class="mono muted">' + ago(d.last) + "</span></div>").join("") + "</div>" : '<p class="muted">ยังไม่มีผู้เข้าชม</p>') +
     '<p class="note">นับแยกตามอุปกรณ์และเบราว์เซอร์ การเข้าชมของผู้ดูแลไม่นับรวม</p></div>';
   return html;
@@ -427,26 +542,25 @@ function lineChart(days) {
   const W = narrow ? 360 : 640, H = narrow ? 230 : 220, L = 30, R = 12, T = 14, B = 30, iw = W - L - R, ih = H - T - B;
   const x = (i) => L + i * iw / (n - 1), y = (v) => T + ih - v / top * ih;
   let grid = "";
-  for (let g = 0; g <= 4; g++) { const gv = step * g, gy = y(gv); grid += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '" style="stroke:var(--line)" stroke-width="1"/><text x="' + (L - 8) + '" y="' + (gy + 4) + '" text-anchor="end" style="fill:var(--faint);font:11px var(--f-mono)">' + gv + "</text>"; }
+  for (let g = 0; g <= 4; g++) { const gv = step * g, gy = y(gv); grid += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '" style="stroke:var(--line)" stroke-width="1"/><text x="' + (L - 8) + '" y="' + (gy + 4) + '" text-anchor="end" style="fill:var(--muted);font:11px var(--f-mono)">' + gv + "</text>"; }
   const line = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.v).toFixed(1)).join(" ");
   const area = line + " L" + x(n - 1) + " " + (T + ih) + " L" + L + " " + (T + ih) + " Z";
-  const labels = pts.map((p, i) => ((narrow ? (n - 1 - i) % 3 === 0 : i % 2 === 0) || i === n - 1) ? '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle" style="fill:var(--faint);font:11px var(--f-mono)">' + p.lbl + "</text>" : "").join("");
-  const dots = pts.map((p, i) => '<circle cx="' + x(i) + '" cy="' + y(p.v) + '" r="' + (i === n - 1 ? 5 : 2.5) + '" style="fill:' + (i === n - 1 ? "var(--accent)" : "var(--bg)") + ';stroke:var(--accent)" stroke-width="2"><title>' + p.lbl + ": " + p.v + " ครั้ง</title></circle>").join("");
-  return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="กราฟการเข้าชม 14 วัน"><defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs>' +
-    grid + '<path d="' + area + '" fill="url(#ag)"/><path d="' + line + '" fill="none" style="stroke:var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>' + dots + labels +
+  const labels = pts.map((p, i) => ((narrow ? (n - 1 - i) % 3 === 0 : i % 2 === 0) || i === n - 1) ? '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle" style="fill:var(--muted);font:11px var(--f-mono)">' + p.lbl + "</text>" : "").join("");
+  const dots = pts.map((p, i) => '<circle cx="' + x(i) + '" cy="' + y(p.v) + '" r="' + (i === n - 1 ? 5 : 2.5) + '" style="fill:' + (i === n - 1 ? "var(--blue)" : "var(--bg)") + ';stroke:var(--blue)" stroke-width="2"><title>' + p.lbl + ": " + p.v + " ครั้ง</title></circle>").join("");
+  return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="กราฟการเข้าชม 14 วัน"><defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--blue);stop-opacity:.3"/><stop offset="1" style="stop-color:var(--blue);stop-opacity:0"/></linearGradient></defs>' +
+    grid + '<path d="' + area + '" fill="url(#ag)"/><path d="' + line + '" fill="none" style="stroke:var(--blue)" stroke-width="2.5" stroke-linejoin="round"/>' + dots + labels +
     '<text x="' + x(n - 1) + '" y="' + (y(pts[n - 1].v) - 12) + '" text-anchor="end" style="fill:var(--fg);font:600 12px var(--f-mono)">วันนี้ ' + pts[n - 1].v + "</text></svg>";
 }
 
-/* works */
 function aWorksHtml() {
   const ws = sortedWorks();
-  return '<div class="panel glass"><div class="ph"><h2>ผลงาน <span class="mono muted" style="font-size:16px">(' + ws.length + ')</span></h2><button class="btn sm pri" data-a="newwork">' + I.plus + "เพิ่มผลงาน</button></div>" +
+  return '<div class="panel"><div class="ph"><h2>ผลงาน <span class="mono muted" style="font-size:16px">(' + ws.length + ')</span></h2><button class="btn sm ink" data-a="newwork">' + I.plus + "เพิ่มผลงาน</button></div>" +
     (api.uploadsConfigured ? "" : '<p class="note" style="margin:-6px 0 12px;color:var(--warn)">ยังไม่ได้ตั้งค่า Cloudinary จึงอัปโหลดรูปหรือวิดีโอไม่ได้ ใช้ลิงก์ YouTube/TikTok ได้ตามปกติ</p>') +
     (ws.length ? '<div class="list">' + ws.map((w) =>
       '<div class="li"><div class="th" style="--h:' + catHue(w.cat) + '">' + coverFor(w) + '</div><div class="tx"><b>' + esc(w.title) + "</b><span>" + esc(catName(w.cat)) + " · " + esc((KIND[w.kind] || KIND.link).label) + (w.year ? " · " + esc(w.year) : "") + "</span></div>" +
         '<div class="acts"><button class="xbtn" data-a="feat" data-id="' + esc(w.id) + '" aria-label="ผลงานเด่น" title="ผลงานเด่น" style="' + (w.featured ? "color:var(--warn);border-color:var(--warn)" : "") + '">' + (w.featured ? I.starf : I.star) + "</button>" +
         '<button class="xbtn" data-a="sharework" data-id="' + esc(w.id) + '" aria-label="คัดลอกลิงก์" title="คัดลอกลิงก์">' + I.link + "</button>" +
-        '<button class="xbtn" data-a="editwork" data-id="' + esc(w.id) + '" aria-label="แก้ไข" title="แก้ไข">' + I.edit + '</button><button class="xbtn" data-a="delwork" data-id="' + esc(w.id) + '" aria-label="ลบ" title="ลบ">' + I.trash + "</button></div></div>").join("") + "</div>" : '<p class="muted">ยังไม่มีผลงาน กด เพิ่มผลงาน เพื่อเริ่ม</p>') + "</div>";
+        '<button class="xbtn" data-a="editwork" data-id="' + esc(w.id) + '" aria-label="แก้ไข" title="แก้ไข">' + I.edit + '</button><button class="xbtn del" data-a="delwork" data-id="' + esc(w.id) + '" aria-label="ลบ" title="ลบ">' + I.trash + "</button></div></div>").join("") + "</div>" : '<p class="muted">ยังไม่มีผลงาน กด เพิ่มผลงาน เพื่อเริ่ม</p>') + "</div>";
 }
 const catOptions = (sel) => SITE.categories.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === sel ? " selected" : "") + ">" + esc(c.name) + "</option>").join("") + '<option value=""' + (!sel ? " selected" : "") + ">ไม่ระบุหมวด</option>";
 function editorHtml() {
@@ -454,8 +568,8 @@ function editorHtml() {
   const seg = Object.keys(KIND).map((k) => '<button type="button" class="' + (w.kind === k ? "on" : "") + '" data-a="ekind" data-id="' + k + '">' + KIND[k].icon + KIND[k].label + "</button>").join("");
   const sec = (kinds, html) => '<div data-kinds="' + kinds + '"' + (kinds.split(" ").includes(w.kind) ? "" : " hidden") + ' class="form">' + html + "</div>";
   const drop = (id, label, accept, multi) => '<label class="drop" for="' + id + '">' + I.upload + "<span>" + label + '</span></label><input type="file" id="' + id + '" accept="' + accept + '"' + (multi ? " multiple" : "") + " hidden>";
-  return '<div class="mbox" style="width:min(760px,100%)" role="dialog" aria-modal="true" aria-label="แก้ไขผลงาน"><div class="mhead"><h2 style="font-size:22px">' + (S.edit.isNew ? "เพิ่มผลงานใหม่" : "แก้ไขผลงาน") + '</h2><button class="iconbtn" data-a="close" aria-label="ปิด">' + I.x + "</button></div>" +
-    '<form class="form" id="workf" style="padding:18px 20px 22px">' +
+  return '<div class="mbox editor" role="dialog" aria-modal="true" aria-label="แก้ไขผลงาน"><div class="mhead"><h2 class="display" style="font-size:28px">' + (S.edit.isNew ? "เพิ่มผลงานใหม่" : "แก้ไขผลงาน") + '</h2><button class="iconbtn" data-a="close" aria-label="ปิด">' + I.x + "</button></div>" +
+    '<form class="form" id="workf">' +
     '<div class="field"><label for="e-title">ชื่อผลงาน</label><input class="inp" id="e-title" data-e="title" value="' + esc(w.title) + '" required></div>' +
     '<div class="row2"><div class="field"><label for="e-cat">หมวดหมู่</label><select class="inp" id="e-cat" data-e="cat">' + catOptions(w.cat) + '</select></div><div class="field"><label for="e-year">ปี</label><input class="inp" id="e-year" data-e="year" value="' + esc(w.year) + '" inputmode="numeric"></div></div>' +
     '<div class="field"><label>ประเภทผลงาน</label><div class="seg">' + seg + "</div></div>" +
@@ -470,7 +584,7 @@ function editorHtml() {
     '<div class="field"><label for="e-desc">คำอธิบาย</label><textarea class="inp" id="e-desc" data-e="desc">' + esc(w.desc) + "</textarea></div>" +
     '<div class="row2"><div class="field"><label for="e-tags">แท็ก</label><input class="inp" id="e-tags" data-e="tagstr" value="' + esc((w.tags || []).join(", ")) + '" placeholder="Premiere, Short film"><small>คั่นด้วยจุลภาค</small></div><div class="field"><label for="e-link">ลิงก์โปรเจกต์เพิ่มเติม</label><input class="inp" id="e-link" data-e="link" type="url" value="' + esc(w.link) + '" placeholder="https://github.com/..."></div></div>' +
     '<label class="switch"><input type="checkbox" id="e-feat" data-e="featured"' + (w.featured ? " checked" : "") + ">แสดงเป็นผลงานเด่นบนหน้าแรก</label>" +
-    '<div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn" data-a="close">ยกเลิก</button><button class="btn pri" id="e-save">' + I.save + (S.edit.isNew ? "เพิ่มผลงาน" : "บันทึกการแก้ไข") + "</button></div>" +
+    '<div class="form-actions"><button type="button" class="btn" data-a="close">ยกเลิก</button><button class="btn ink" id="e-save">' + I.save + (S.edit.isNew ? "เพิ่มผลงาน" : "บันทึกการแก้ไข") + "</button></div>" +
     "</form></div>";
 }
 function urlHint(w) {
@@ -573,52 +687,52 @@ function aCatsHtml() {
   const kinds = [["video", "วิดีโอ"], ["motion", "โมชัน"], ["graphic", "กราฟิก"], ["code", "โค้ด"], ["other", "อื่น ๆ"]];
   const kseg = (sel, act, id) => '<div class="seg">' + kinds.map((k) => '<button type="button" class="' + (sel === k[0] ? "on" : "") + '" data-a="' + act + '" data-id="' + k[0] + '"' + (id ? ' data-c="' + esc(id) + '"' : "") + ">" + CAT_GLYPH[k[0]] + k[1] + "</button>").join("") + "</div>";
   const hues = (sel, act, id) => '<div class="hues">' + HUES.map((h) => '<button type="button" class="' + (sel === h ? "on" : "") + '" style="--h:' + h + '" data-a="' + act + '" data-id="' + h + '"' + (id ? ' data-c="' + esc(id) + '"' : "") + ' aria-label="สีโทน ' + h + '"></button>').join("") + "</div>";
-  return '<div class="panel glass"><div class="ph"><h2>สร้างหมวดหมู่ใหม่</h2></div><form class="form" id="catf">' +
+  return '<div class="panel"><div class="ph"><h2>สร้างหมวดหมู่ใหม่</h2></div><form class="form" id="catf">' +
       '<div class="field"><label for="nc-name">ชื่อหมวดหมู่</label><input class="inp" id="nc-name" value="' + esc(nc.name) + '" placeholder="เช่น MV / งานอีเวนต์ / UI Design" required></div>' +
-      '<div class="field"><label>ไอคอน</label>' + kseg(nc.kind, "nckind") + '</div><div class="field"><label>สีประจำหมวด</label>' + hues(nc.hue, "nchue") + "</div>" +
-      '<div><button class="btn pri sm">' + I.plus + "สร้างหมวดหมู่</button></div></form></div>" +
-    '<div class="panel glass"><div class="ph"><h2>หมวดหมู่ทั้งหมด <span class="mono muted" style="font-size:16px">(' + SITE.categories.length + ')</span></h2></div><div class="list">' +
+      '<div class="field"><label>ไอคอน (มาสคอตจะถือของตามไอคอนนี้ในหน้าผลงาน)</label>' + kseg(nc.kind, "nckind") + '</div><div class="field"><label>สีประจำหมวด</label>' + hues(nc.hue, "nchue") + "</div>" +
+      '<div><button class="btn ink sm">' + I.plus + "สร้างหมวดหมู่</button></div></form></div>" +
+    '<div class="panel"><div class="ph"><h2>หมวดหมู่ทั้งหมด <span class="mono muted" style="font-size:16px">(' + SITE.categories.length + ')</span></h2></div><div class="list">' +
       SITE.categories.map((c, i) =>
         '<div class="li" style="flex-wrap:wrap"><span class="swatch" style="--h:' + c.hue + '">' + (CAT_GLYPH[c.kind] || I.spark) + "</span>" +
           '<div class="tx"><input class="inp" id="cn-' + esc(c.id) + '" data-cname="' + esc(c.id) + '" value="' + esc(c.name) + '" aria-label="ชื่อหมวดหมู่"></div>' +
           '<span class="mono muted" style="font-size:13px">' + countIn(c.id) + " ผลงาน</span>" +
-          '<div class="acts"><button class="xbtn" data-a="catmove" data-id="' + i + '" data-d="-1" aria-label="เลื่อนขึ้น"' + (i ? "" : " disabled") + ">" + I.up + '</button><button class="xbtn" data-a="catmove" data-id="' + i + '" data-d="1" aria-label="เลื่อนลง"' + (i < SITE.categories.length - 1 ? "" : " disabled") + ">" + I.down + '</button><button class="xbtn" data-a="delcat" data-id="' + esc(c.id) + '" aria-label="ลบหมวดหมู่">' + I.trash + "</button></div>" +
-          '<div style="width:100%;display:grid;gap:8px;padding-left:50px">' + kseg(c.kind, "ckind", c.id) + hues(c.hue, "chue", c.id) + "</div></div>").join("") +
+          '<div class="acts"><button class="xbtn" data-a="catmove" data-id="' + i + '" data-d="-1" aria-label="เลื่อนขึ้น"' + (i ? "" : " disabled") + ">" + I.up + '</button><button class="xbtn" data-a="catmove" data-id="' + i + '" data-d="1" aria-label="เลื่อนลง"' + (i < SITE.categories.length - 1 ? "" : " disabled") + ">" + I.down + '</button><button class="xbtn del" data-a="delcat" data-id="' + esc(c.id) + '" aria-label="ลบหมวดหมู่">' + I.trash + "</button></div>" +
+          '<div class="li-sub">' + kseg(c.kind, "ckind", c.id) + hues(c.hue, "chue", c.id) + "</div></div>").join("") +
       '</div><p class="note">แก้ชื่อหมวดแล้วกดออกนอกช่อง ระบบจะบันทึกให้อัตโนมัติ</p></div>';
 }
-async function saveCat(c, msg) {
-  try { await api.saveCategory(c); if (msg) toast(msg, "good"); } catch (e) { toast(saveErr(e), "bad"); }
-}
+async function saveCat(c, msg) { try { await api.saveCategory(c); if (msg) toast(msg, "good"); } catch (e) { toast(saveErr(e), "bad"); } }
 
 /* about & settings drafts */
 function ensureDraft() { if (!S.draft) S.draft = { about: clone(SITE.about), settings: clone(SITE.settings) }; return S.draft; }
-function saveBar(kind) { return '<div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn sm" data-a="resetdraft">ยกเลิกการแก้ไข</button><button class="btn sm pri" data-a="save' + kind + '" id="save' + kind + '">' + I.save + "บันทึก</button></div>"; }
+function saveBar(kind) { return '<div class="form-actions"><button class="btn sm" data-a="resetdraft">ยกเลิกการแก้ไข</button><button class="btn sm ink" data-a="save' + kind + '" id="save' + kind + '">' + I.save + "บันทึก</button></div>"; }
 function aAboutHtml() {
   const a = ensureDraft().about;
   const rows = (list, key, cls, fields, addLabel) => '<div class="subrows">' + (list || []).map((r, i) =>
       '<div class="subrow ' + cls + '">' + fields.map((f) => '<input class="inp" id="ab-' + key + i + f[0] + '" data-f="about.' + key + "." + i + "." + f[0] + '"' + (f[2] ? ' data-num="1" type="number" min="0" max="100"' : "") + ' value="' + esc(r[f[0]]) + '" placeholder="' + esc(f[1]) + '" aria-label="' + esc(f[1]) + '">').join("") +
       '<button type="button" class="xbtn" data-a="rmrow" data-id="' + key + '" data-i="' + i + '" aria-label="ลบแถว">' + I.x + "</button></div>").join("") +
     '<div><button type="button" class="btn sm" data-a="addrow" data-id="' + key + '">' + I.plus + addLabel + "</button></div></div>";
-  return '<div class="panel glass"><div class="ph"><h2>ข้อมูลส่วนตัว</h2><a class="btn sm" href="#about">' + I.eye + 'ดูหน้าเกี่ยวกับฉัน</a></div><div class="form">' +
-      '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div class="avatar" style="width:88px;height:88px;margin:0">' + imgTag(a.avatar || logoUrl(), "") + '</div><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn sm" for="f-avatar">' + I.upload + 'เปลี่ยนรูปโปรไฟล์</label><input type="file" id="f-avatar" accept="image/*" hidden>' + (a.avatar ? '<button class="btn sm" data-a="rmavatar">ใช้โลโก้แทน</button>' : "") + '</div></div><div id="s-progress"></div>' +
+  return '<div class="panel"><div class="ph"><h2>ข้อมูลส่วนตัว</h2><a class="btn sm" href="#about">' + I.eye + 'ดูหน้าเกี่ยวกับฉัน</a></div><div class="form">' +
+      '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div class="avatar-sm">' + (a.avatar ? imgTag(a.avatar, "") : mascot("wave", { outline: false, label: "" })) + '</div><div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn sm" for="f-avatar">' + I.upload + 'เปลี่ยนรูปโปรไฟล์</label><input type="file" id="f-avatar" accept="image/*" hidden>' + (a.avatar ? '<button class="btn sm" data-a="rmavatar">ใช้มาสคอตแทน</button>' : "") + '</div></div><div id="s-progress"></div>' +
       '<div class="row2"><div class="field"><label for="ab-name">ชื่อที่แสดง</label><input class="inp" id="ab-name" data-f="about.name" value="' + esc(a.name) + '"></div><div class="field"><label for="ab-role">ตำแหน่ง / สายงาน</label><input class="inp" id="ab-role" data-f="about.role" value="' + esc(a.role) + '"></div></div>' +
       '<div class="field"><label for="ab-bio">เรื่องราวของฉัน</label><textarea class="inp" id="ab-bio" data-f="about.bio" style="min-height:160px">' + esc(a.bio) + "</textarea></div>" +
       '<div class="field"><label for="ab-tools">เครื่องมือที่ใช้</label><input class="inp" id="ab-tools" data-f="about.toolstr" value="' + esc((a.tools || []).join(", ")) + '"><small>คั่นด้วยจุลภาค</small></div></div></div>' +
-    '<div class="panel glass"><div class="ph"><h2>ทักษะ</h2><span class="tag">ชื่อทักษะ · ระดับ 0-100</span></div>' + rows(a.skills, "skills", "", [["name", "ชื่อทักษะ"], ["level", "ระดับ %", 1]], "เพิ่มทักษะ") + "</div>" +
-    '<div class="panel glass"><div class="ph"><h2>เส้นทาง / ประสบการณ์</h2></div>' + rows(a.timeline, "timeline", "tl3", [["year", "ปี"], ["title", "หัวข้อ"], ["detail", "รายละเอียด"]], "เพิ่มรายการ") + "</div>" +
-    '<div class="panel glass"><div class="ph"><h2>ช่องทางติดต่อ</h2></div>' + rows(a.contacts, "contacts", "c3", [["label", "ช่องทาง"], ["value", "ที่อยู่ / ลิงก์"]], "เพิ่มช่องทาง") + '<p class="note">ใส่ลิงก์ที่ขึ้นต้นด้วย https:// เพื่อให้ผู้ชมคลิกเปิดได้ ช่องที่เว้นว่างจะไม่แสดง</p></div>' +
-    '<div class="panel glass">' + saveBar("about") + "</div>";
+    '<div class="panel"><div class="ph"><h2>ทักษะ</h2><span class="tag">ชื่อทักษะ · ระดับ 0-100</span></div>' + rows(a.skills, "skills", "", [["name", "ชื่อทักษะ"], ["level", "ระดับ %", 1]], "เพิ่มทักษะ") + "</div>" +
+    '<div class="panel"><div class="ph"><h2>เส้นทาง / ประสบการณ์</h2></div>' + rows(a.timeline, "timeline", "tl3", [["year", "ปี"], ["title", "หัวข้อ"], ["detail", "รายละเอียด"]], "เพิ่มรายการ") + "</div>" +
+    '<div class="panel"><div class="ph"><h2>ช่องทางติดต่อ</h2></div>' + rows(a.contacts, "contacts", "c3", [["label", "ช่องทาง"], ["value", "ที่อยู่ / ลิงก์"]], "เพิ่มช่องทาง") + '<p class="note">ใส่ลิงก์ที่ขึ้นต้นด้วย https:// เพื่อให้ผู้ชมคลิกเปิดได้ ช่องที่เว้นว่างจะไม่แสดง ช่องทางเหล่านี้จะขึ้นเป็นปุ่มที่ท้ายทุกหน้าด้วย</p></div>' +
+    '<div class="panel">' + saveBar("about") + "</div>";
 }
 function aSettingsHtml() {
   const s = ensureDraft().settings;
-  return '<div class="panel glass"><div class="ph"><h2>ข้อมูลเว็บไซต์</h2></div><div class="form">' +
-      '<div class="row2"><div class="field"><label for="st-name">ชื่อเว็บไซต์</label><input class="inp" id="st-name" data-f="settings.name" value="' + esc(s.name) + '"></div><div class="field"><label for="st-eyebrow">ข้อความหัวเรื่องเล็ก</label><input class="inp" id="st-eyebrow" data-f="settings.eyebrow" value="' + esc(s.eyebrow) + '"></div></div>' +
+  return '<div class="panel"><div class="ph"><h2>ข้อมูลเว็บไซต์</h2></div><div class="form">' +
+      '<div class="row2"><div class="field"><label for="st-name">ชื่อเว็บไซต์</label><input class="inp" id="st-name" data-f="settings.name" value="' + esc(s.name) + '"><small>คำแรกเป็นตัวใหญ่ คำที่เหลือเป็นตัวเอียง</small></div><div class="field"><label for="st-eyebrow">ข้อความหัวเรื่องเล็ก</label><input class="inp" id="st-eyebrow" data-f="settings.eyebrow" value="' + esc(s.eyebrow) + '"></div></div>' +
       '<div class="field"><label for="st-tag">คำโปรยหน้าแรก</label><textarea class="inp" id="st-tag" data-f="settings.tagline" style="min-height:80px">' + esc(s.tagline) + "</textarea></div>" +
+      '<div class="field"><label for="st-stm">ข้อความตัวใหญ่ (ส่วนที่ตัวหนังสือค่อย ๆ สว่างขึ้นตอนเลื่อน)</label><textarea class="inp" id="st-stm" data-f="settings.statement" style="min-height:80px">' + esc(s.statement || DEFAULTS.settings.statement) + "</textarea><small>เว้นวรรคระหว่างคำ เพื่อให้แต่ละคำค่อย ๆ สว่างขึ้นทีละคำ</small></div>" +
+      '<div class="field"><label for="st-outro">หัวข้อท้ายหน้า</label><input class="inp" id="st-outro" data-f="settings.outro" value="' + esc(s.outro || DEFAULTS.settings.outro) + '"></div>' +
       '<div class="field"><label for="st-foot">ข้อความท้ายเว็บ</label><input class="inp" id="st-foot" data-f="settings.footer" value="' + esc(s.footer) + '"></div>' +
-      '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div class="avatar" style="width:64px;height:64px;margin:0">' + imgTag(s.logo || DEFAULT_LOGO, "") + '</div><label class="btn sm" for="f-logo">' + I.upload + 'เปลี่ยนโลโก้</label><input type="file" id="f-logo" accept="image/*" hidden>' + (s.logo ? '<button class="btn sm" data-a="rmlogo">ใช้โลโก้เดิม</button>' : "") + '</div><div id="s-progress"></div>' +
+      '<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap"><div class="avatar-sm">' + imgTag(s.logo || DEFAULT_LOGO, "") + '</div><label class="btn sm" for="f-logo">' + I.upload + 'เปลี่ยนโลโก้</label><input type="file" id="f-logo" accept="image/*" hidden>' + (s.logo ? '<button class="btn sm" data-a="rmlogo">ใช้โลโก้เดิม</button>' : "") + '</div><div id="s-progress"></div>' +
       '<p class="note">ไอคอนบนแท็บเบราว์เซอร์ (favicon) มาจากไฟล์ assets/favicon.png ใน GitHub ถ้าต้องการเปลี่ยนแบบถาวรให้แทนที่ไฟล์นั้น</p>' +
       saveBar("settings") + "</div></div>" +
-    '<div class="panel glass"><div class="ph"><h2>เปลี่ยนรหัสผ่านผู้ดูแล</h2><span class="tag">' + esc(S.email) + '</span></div><form class="form" id="pwf">' +
+    '<div class="panel"><div class="ph"><h2>เปลี่ยนรหัสผ่านผู้ดูแล</h2><span class="tag">' + esc(S.email) + '</span></div><form class="form" id="pwf">' +
       '<div class="field"><label for="pw-old">รหัสผ่านปัจจุบัน</label><input class="inp" id="pw-old" type="password" autocomplete="current-password" required></div>' +
       '<div class="row2"><div class="field"><label for="pw-n1">รหัสผ่านใหม่</label><input class="inp" id="pw-n1" type="password" autocomplete="new-password" minlength="6" required></div><div class="field"><label for="pw-n2">ยืนยันรหัสผ่านใหม่</label><input class="inp" id="pw-n2" type="password" autocomplete="new-password" required></div></div>' +
       '<div><button class="btn sm">' + I.lock + "เปลี่ยนรหัสผ่าน</button></div></form></div>";
@@ -647,13 +761,21 @@ function subscribeVisits() {
 /* ====== render & routing ====== */
 function render() {
   const app = $("#app");
+  killMotion();
   let view;
-  if (!api.configured && S.route !== "home" && S.route !== "works" && S.route !== "about") view = setupHtml();
+  if (!api.configured && S.route === "admin") view = setupHtml();
   else view = S.route === "works" ? worksHtml() : S.route === "about" ? aboutHtml() : S.route === "admin" ? adminHtml() : homeHtml();
   if (!api.configured && S.route === "home") view = setupHtml() + view;
-  app.innerHTML = navHtml() + '<main class="wrap">' + view + "</main>" + footerHtml();
+  document.body.dataset.route = S.route;
+  app.innerHTML = navHtml() + '<main id="main">' + view + "</main>" + (S.route === "admin" ? "" : footerHtml());
   const tab = $(".aside button.on"), bar = tab && tab.parentElement;
   if (bar && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = tab.offsetLeft - (bar.clientWidth - tab.offsetWidth) / 2;
+  initMotion({ route: S.route, reduced });
+}
+function refreshGrid() {
+  const g = $("#gridbox"); if (!g) return;
+  g.innerHTML = gridHtml();
+  initMotion({ route: S.route, reduced, only: "grid" });
 }
 const ROUTES = ["home", "works", "about", "admin"];
 function route(fromClick) {
@@ -668,6 +790,7 @@ function route(fromClick) {
   }
   if (S.viewer) { closeModal(); document.title = SITE.settings.name; }
   closeLightbox();
+  if (h === "reel") return;
   const r = ROUTES.includes(h) ? h : "home";
   const changed = r !== S.route; S.route = r;
   render(); if (changed) window.scrollTo(0, 0);
@@ -676,6 +799,13 @@ function route(fromClick) {
 }
 let clickedWork = false;
 window.addEventListener("hashchange", () => { const f = clickedWork; clickedWork = false; route(f); });
+let lastCols = colCount();
+addEventListener("resize", () => {
+  clearTimeout(window.__rz); window.__rz = setTimeout(() => {
+    const n = colCount(); if (n === lastCols) return; lastCols = n;
+    if ((S.route === "home" || S.route === "works") && !S.viewer) render();
+  }, 200);
+});
 
 /* ====== events ====== */
 document.addEventListener("click", (e) => {
@@ -689,6 +819,7 @@ document.addEventListener("click", (e) => {
   if (t.tagName === "BUTTON" && t.type !== "submit") e.preventDefault();
   switch (a) {
     case "theme": toggleTheme(); break;
+    case "scrolldown": e.preventDefault(); { const r = $("#reel"); if (r) window.scrollTo({ top: r.getBoundingClientRect().top + scrollY, behavior: reduced ? "auto" : "smooth" }); } break;
     case "close": closeModal(); break;
     case "closeviewer": closeViewer(); break;
     case "prevwork": stepWork(-1); break;
@@ -697,7 +828,7 @@ document.addEventListener("click", (e) => {
     case "sharework": copyLink(location.origin + location.pathname + "#work/" + id); break;
     case "zoom": { const w = S.viewer && workById(S.viewer.id); const list = w && w.kind === "image" && w.images.length ? w.images : [coverUrl(w)]; openLightbox(list, +t.getAttribute("data-i") || 0); break; }
     case "gocat": S.filter = id; S.q = ""; if (S.route === "works") render(); else location.hash = "works"; break;
-    case "filter": S.filter = id; render(); break;
+    case "filter": S.filter = id; $$(".chips .chip").forEach((c) => c.classList.toggle("on", c.getAttribute("data-id") === id)); refreshGrid(); break;
     case "copy": copyLink(t.getAttribute("data-v"), "คัดลอกแล้ว"); break;
     case "copycode": { const cb = $("#codeblock"); if (cb) navigator.clipboard.writeText(cb.innerText).then(() => toast("คัดลอกโค้ดแล้ว", "good"), () => toast("คัดลอกไม่สำเร็จ", "bad")); break; }
     case "atab": S.atab = id; store.set("ngj-atab", id, true); render(); if (id === "dash") subscribeVisits(); break;
@@ -747,8 +878,8 @@ document.addEventListener("click", (e) => {
       const d = ensureDraft().about;
       const blank = { skills: { name: "", level: 70 }, timeline: { year: String(new Date().getFullYear()), title: "", detail: "" }, contacts: { label: "", value: "" } }[id];
       d[id] = d[id] || []; d[id].push(blank); rerenderTab();
-      const inputs = $$('#amain [data-f^="about.' + id + '."]'); const firstOfLast = inputs.filter((el) => el.getAttribute("data-f").startsWith("about." + id + "." + (d[id].length - 1) + "."))[0];
-      if (firstOfLast) firstOfLast.focus();
+      const first = $$('#amain [data-f^="about.' + id + "." + (d[id].length - 1) + '."]')[0];
+      if (first) first.focus();
       break;
     }
     case "rmrow": ensureDraft().about[id].splice(+t.getAttribute("data-i"), 1); rerenderTab(); break;
@@ -770,7 +901,7 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
-  if (t.id === "q") { S.q = t.value; const g = $("#gridbox"); if (g) g.innerHTML = gridHtml(); return; }
+  if (t.id === "q") { S.q = t.value; clearTimeout(window.__qt); window.__qt = setTimeout(refreshGrid, 140); return; }
   const f = t.getAttribute && t.getAttribute("data-f");
   if (f) {
     const d = ensureDraft();
@@ -830,48 +961,20 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault(); d.classList.toggle("over", ev === "dragover");
   if (ev === "drop" && e.dataTransfer && e.dataTransfer.files.length) handleFiles(d.getAttribute("for"), e.dataTransfer.files);
 }));
+try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { $$('[data-a="theme"]').forEach((b) => { b.innerHTML = effTheme() === "dark" ? I.sun : I.moon; }); }); } catch (e) {}
 
-/* ====== theme watcher (no background animation: keeps the page light) ====== */
-const field = {
-  mount() {
-    try { matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { const b = $('[data-a="theme"]'); if (b) b.innerHTML = effTheme() === "dark" ? I.sun : I.moon; }); } catch (e) {}
-  },
-  recolor() {}
-};
-
-/* ====== cursor light: the area under the mouse glows a little brighter ====== */
-function spotlight() {
-  if (!window.matchMedia || !matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-  const SEL = ".card, .cattile, .glass, .search, .fact";
-  const glow = document.createElement("div"); glow.id = "cursor-glow"; glow.setAttribute("aria-hidden", "true");
-  document.body.prepend(glow);
-  let x = 0, y = 0, raf = 0, cur = null;
-  const paint = () => {
-    raf = 0;
-    glow.style.transform = "translate3d(" + x + "px," + y + "px,0)";
-    if (cur && cur.isConnected) { const r = cur.getBoundingClientRect(); cur.style.setProperty("--mx", (x - r.left) + "px"); cur.style.setProperty("--my", (y - r.top) + "px"); }
-  };
-  addEventListener("pointermove", (e) => {
-    if (e.pointerType !== "mouse") return;
-    x = e.clientX; y = e.clientY;
-    glow.classList.add("on");
-    const t = e.target && e.target.closest ? e.target.closest(SEL) : null;
-    if (t !== cur) { if (cur) cur.classList.remove("lit"); cur = t; if (cur) cur.classList.add("lit"); }
-    if (!raf) raf = requestAnimationFrame(paint);
-  }, { passive: true });
-  document.documentElement.addEventListener("mouseleave", () => { glow.classList.remove("on"); if (cur) { cur.classList.remove("lit"); cur = null; } });
-}
-
-/* ====== intro (short, CSS-only) ====== */
+/* ====== intro: a film-leader countdown, once per visit ====== */
 function intro() {
-  if (reduced || store.get("ngj-intro", true) || /^#work\//.test(location.hash)) return;
+  if (reduced || store.get("ngj-intro", true) || /^#(work\/|admin)/.test(location.hash)) return;
   store.set("ngj-intro", "1", true);
-  const np = nameParts();
   const el = document.createElement("div"); el.id = "intro"; el.setAttribute("aria-hidden", "true");
-  el.innerHTML = '<div class="ib"><img src="' + esc(logoUrl()) + '" alt=""><div class="iw"><b>' + esc(np[0].toUpperCase()) + "</b> " + esc(np[1]) + '</div><i class="iline"></i></div>';
+  el.innerHTML = '<div class="leader"><span class="ld-sweep"></span><span class="ld-cross"></span><span class="ld-ring o1"></span><span class="ld-ring o2"></span>' +
+    '<span class="ld-n"><b>3</b><b>2</b><b>1</b></span></div>' +
+    '<div class="ld-m">' + mascot("celebrate", { label: "" }) + '<span class="ld-action">ACTION!</span></div>' +
+    '<span class="ld-skip mono">คลิกเพื่อข้าม</span>';
   document.body.appendChild(el);
-  const done = () => { if (el.classList.contains("out")) return; el.classList.add("out"); setTimeout(() => el.remove(), 500); };
-  el.addEventListener("click", done); setTimeout(done, 1300);
+  const done = () => { if (el.classList.contains("out")) return; el.classList.add("out"); setTimeout(() => el.remove(), 700); };
+  el.addEventListener("click", done); setTimeout(done, 2300);
 }
 
 /* ====== boot ====== */
@@ -891,8 +994,6 @@ async function seedIfNeeded() {
 function boot() {
   const mr = document.createElement("div"); mr.id = "modal-root"; document.body.appendChild(mr);
   const tr = document.createElement("div"); tr.id = "toasts"; tr.setAttribute("role", "status"); tr.setAttribute("aria-live", "polite"); document.body.appendChild(tr);
-  field.mount();
-  spotlight();
   const h = (location.hash || "").slice(1);
   if (/^work\//.test(h)) { S.route = "works"; render(); }
   route();
@@ -917,9 +1018,7 @@ function boot() {
       S.draft = null;
       if (u.uid) startTracking(u.uid);
     }
-    if (S.route === "admin" && was !== S.admin && !S.viewer) render();
-    else if (S.route === "admin" && !S.viewer && !$("#amain") && S.admin) render();
-    else if (S.route === "admin" && !S.viewer && !S.admin) render();
+    if (S.route === "admin" && !S.viewer && (was !== S.admin || !$("#amain") || !S.admin)) render();
   });
 }
 boot();

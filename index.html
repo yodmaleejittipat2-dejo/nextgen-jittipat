@@ -8,15 +8,15 @@
 <meta property="og:title" content="NextGen Jittipat">
 <meta property="og:description" content="Digital Creative Hub & Showcase">
 <meta property="og:image" content="assets/og-image.png">
-<meta name="theme-color" content="#0b0c0e" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141210" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f1eadb" media="(prefers-color-scheme: light)">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
 <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon.png?v=2">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Noto+Serif+Thai:wdth,wght@62.5..100,500..800&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Itim&display=swap">
+<link rel="stylesheet" href="css/style.css?v=3">
 <script>
   // ใช้โหมดสีที่เคยเลือกไว้ก่อนหน้าทันที เพื่อไม่ให้หน้าจอกะพริบ
   try { var t = localStorage.getItem('ngj-theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
@@ -25,6 +25,9 @@
 <body>
 <div id="app"></div>
 <noscript><p style="padding:24px">เว็บนี้ต้องเปิด JavaScript เพื่อแสดงผลงาน</p></noscript>
-<script type="module" src="js/app.js"></script>
+<!-- GSAP: ใช้ทำแอนิเมชันตอนเลื่อนหน้า ถ้าโหลดไม่ได้ เว็บยังใช้งานได้ปกติแต่ไม่มีลูกเล่น -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
+<script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>
