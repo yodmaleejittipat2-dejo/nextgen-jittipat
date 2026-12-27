@@ -230,8 +230,8 @@ html.nocur body:not([data-route=admin]):not(.modal-open),html.nocur body:not([da
 [data-mode=full] .wcard:hover .wc-in{transition:transform .14s linear,border-color .3s,box-shadow .4s}
 [data-mode=lite] .wcard:hover .wc-in{transform:translateY(-6px)}
 .wc-cv{position:relative;aspect-ratio:16/9;overflow:hidden;background:#070b18}
-.wc-cv img,.wc-cv svg{width:100%;height:100%;object-fit:cover;transition:transform .8s cubic-bezier(.2,.8,.2,1)}
-.wcard:hover .wc-cv img,.wcard:hover .wc-cv svg{transform:scale(1.05)}
+.wc-cv>img,.wc-cv>svg{width:100%;height:100%;object-fit:cover;transition:transform .8s cubic-bezier(.2,.8,.2,1)}
+.wcard:hover .wc-cv>img,.wcard:hover .wc-cv>svg{transform:scale(1.05)}
 .wc-kind{position:absolute;top:12px;left:12px;display:inline-flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:5px 12px;border-radius:99px;background:rgba(4,6,13,.7);border:1px solid rgba(255,255,255,.12);font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wc-kind i{width:8px;height:8px;border-radius:50%;background:var(--k);box-shadow:0 0 10px var(--k);flex:none}
 .wc-play{position:absolute;right:12px;bottom:12px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(4,6,13,.6);border:1px solid rgba(255,255,255,.2);transition:background .3s,color .3s}
@@ -423,8 +423,8 @@ html.js[data-mode=lite] .rv:not(.in){opacity:0;transform:translateY(30px)}
 .gallery{display:grid;gap:10px}
 .gallery img{width:100%;border-radius:16px;display:block;cursor:zoom-in}
 .extcard{position:relative;border-radius:16px;overflow:hidden;aspect-ratio:16/9;max-height:62vh;width:100%;background:var(--card2)}
-.extcard img,.extcard svg{width:100%;height:100%;object-fit:cover;display:block}
-.extcard img{filter:brightness(.6)}
+.extcard>img,.extcard>svg{width:100%;height:100%;object-fit:cover;display:block}
+.extcard>img{filter:brightness(.6)}
 .extcard .over{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px}
 pre.code{margin:0;padding:16px 18px;border-radius:14px;background:#03050b;color:#dfe7ff;border:1px solid var(--line);overflow:auto;font-family:var(--f-mono);font-size:13.5px;line-height:1.7;max-height:60vh;counter-reset:ln}
 pre.code .ln{counter-increment:ln;display:block}
