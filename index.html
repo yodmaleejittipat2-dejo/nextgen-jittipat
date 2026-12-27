@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="th">
+<html lang="th" data-mode="full">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -8,26 +8,41 @@
 <meta property="og:title" content="NextGen Jittipat">
 <meta property="og:description" content="Digital Creative Hub & Showcase">
 <meta property="og:image" content="assets/og-image.png">
-<meta name="theme-color" content="#141210" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f1eadb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#04060d">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
 <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon.png?v=2">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Noto+Serif+Thai:wdth,wght@62.5..100,500..800&family=IBM+Plex+Sans+Thai:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Itim&display=swap">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=JetBrains+Mono:wght@500&family=Unbounded:wght@500;700;800&display=swap">
 <script>
-  // ใช้โหมดสีที่เคยเลือกไว้ก่อนหน้าทันที เพื่อไม่ให้หน้าจอกะพริบ
-  try { var t = localStorage.getItem('ngj-theme'); if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+  // เลือกโหมดก่อนหน้าเว็บแสดง: ใช้โหมดที่เคยเลือกไว้ ถ้ายังไม่เคยเลือก จะดูสเปกเครื่องให้อัตโนมัติ
+  // ลิงก์ที่ลงท้ายด้วย #lite หรือ #full บังคับโหมดได้
+  (function () {
+    var d = document.documentElement, m = null, h = location.hash, low = false;
+    try { m = localStorage.getItem('ngj-mode'); } catch (e) {}
+    try {
+      var n = navigator, c = n.connection;
+      low = matchMedia('(prefers-reduced-motion: reduce)').matches || !!(c && c.saveData) || (n.deviceMemory && n.deviceMemory <= 4) || (n.hardwareConcurrency && n.hardwareConcurrency <= 4);
+      var cv = document.createElement('canvas'), g = cv.getContext('webgl') || cv.getContext('experimental-webgl');
+      if (!g) low = true; else { var x = g.getExtension('WEBGL_lose_context'); x && x.loseContext(); }
+    } catch (e) {}
+    window.__chosen = (h === '#full' || h === '#lite') ? h.slice(1) : (m === 'full' || m === 'lite' ? m : null);
+    d.dataset.mode = window.__chosen || (low ? 'lite' : 'full');
+  })();
 </script>
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
+<div class="bgfx" aria-hidden="true"></div>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+<div id="loader" aria-hidden="true"><div class="ld"><img src="assets/logo.webp?v=2" alt=""><div class="ld-pct" id="ldPct">0</div><div class="ld-bar"><i id="ldBar"></i></div><p>กำลังโหลดโหมดจัดเต็ม</p></div></div>
+<div id="wipe" aria-hidden="true"><div class="wp"><b id="wpT">โหมดเบา</b><span id="wpS">กำลังสลับ…</span></div></div>
+<div id="cursor" aria-hidden="true"><div class="c-dot"></div><div class="c-ring"><span></span></div></div>
 <div id="app"></div>
-<noscript><p style="padding:24px">เว็บนี้ต้องเปิด JavaScript เพื่อแสดงผลงาน</p></noscript>
-<!-- GSAP: ใช้ทำแอนิเมชันตอนเลื่อนหน้า ถ้าโหลดไม่ได้ เว็บยังใช้งานได้ปกติแต่ไม่มีลูกเล่น -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" defer></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" defer></script>
-<script type="module" src="js/app.js?v=3"></script>
+<noscript><p style="padding:24px;color:#fff">เว็บนี้ต้องเปิด JavaScript เพื่อแสดงผลงาน</p></noscript>
+<!-- ไลบรารีของโหมดจัดเต็ม (GSAP, Lenis, Three.js) ถูกโหลดโดย js/fx.js เมื่อจำเป็นเท่านั้น -->
+<script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>
